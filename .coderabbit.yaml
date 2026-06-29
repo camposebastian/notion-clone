@@ -1,0 +1,82 @@
+# yaml-language-server: $schema=https://storage.googleapis.com/coderabbit_public_assets/schema.v2.json
+#
+# Config de CodeRabbit para notion-clone (Next.js 14 App Router + Convex + Clerk + EdgeStore).
+# App ÚNICA en JavaScript (no es monorepo, no usa Prisma ni AWS).
+language: es-ES
+
+reviews:
+  profile: chill          # "assertive" si quieres que sea más estricto/quisquilloso
+  request_changes_workflow: false
+  high_level_summary: true
+  poem: false
+  review_status: true
+  collapse_walkthrough: false
+
+  auto_review:
+    enabled: true
+    drafts: false          # no revisa PRs en borrador
+    base_branches:
+      - master
+
+  # No malgastes reseñas en ruido: generados de Convex, lockfile, assets, builds.
+  path_filters:
+    - "!convex/_generated/**"
+    - "!package-lock.json"
+    - "!public/**"
+    - "!.next/**"
+    - "!out/**"
+    - "!build/**"
+    - "!**/*.min.js"
+
+  # Instrucciones por carpeta, apuntando a tu código real.
+  path_instructions:
+    # --- Backend Convex: aquí vive la autorización (equivalente a tus Server Actions) ---
+    - path: "convex/**/*.{js,ts}"
+      instructions: >
+        Estas son funciones de Convex (query/mutation/action). Para CADA mutation que
+        modifique la base de datos:
+        1) Verifica que se llame a ctx.auth.getUserIdentity() y se lance error si no hay identidad.
+        2) Verifica que se compruebe la propiedad del recurso (p.ej. existingDocument.userId === userId)
+           ANTES de hacer ctx.db.patch / ctx.db.delete / ctx.db.insert.
+        3) Marca queries sin índice apropiado o que recorran toda la tabla sin filtrar por userId.
+        4) Confirma que los args estén validados con `v` (convex/values) y no se confíe en input del cliente.
+        5) No devuelvas campos sensibles del documento al cliente sin necesidad.
+
+    - path: "convex/schema.{js,ts}"
+      instructions: >
+        Cambios de esquema de Convex. Marca cualquier cambio potencialmente destructivo:
+        renombrar/eliminar campos, cambiar tipos, o quitar índices que rompan queries existentes.
+        Señala también campos mal escritos (p.ej. "converImage" parece typo de "coverImage").
+        Existen schema.js y schema.ts duplicados: avisa si ambos se editan de forma divergente.
+
+    # --- Endpoint de subida de archivos ---
+    - path: "src/app/api/edgestore/**"
+      instructions: >
+        Router de EdgeStore para subida de archivos. El bucket `publicFiles` no tiene control
+        de acceso (es.fileBucket() sin .beforeUpload/.beforeDelete). Marca si se sube contenido
+        de usuario sin autenticación, sin límite de tamaño ni validación de tipo MIME.
+
+    # --- Rutas y componentes Next.js ---
+    - path: "src/app/**/*.{js,jsx}"
+      instructions: >
+        Next.js App Router. Verifica que las rutas protegidas comprueben la sesión de Clerk,
+        que no se filtren secretos al bundle del cliente (solo NEXT_PUBLIC_* es seguro en cliente),
+        y marca uso de dangerouslySetInnerHTML sin sanitizar.
+
+    - path: "src/components/**/*.{js,jsx}"
+      instructions: >
+        Componentes React. Revisa accesibilidad (WCAG 2.1 AA): textos alternativos en imágenes,
+        labels en inputs, foco de teclado y roles ARIA en modales/menús. Marca también
+        dependencias faltantes en useEffect/useCallback y posibles fugas de memoria.
+
+  # Habilita herramientas de análisis estático que CodeRabbit corre por ti
+  # (compensa que NO tienes CI propio que haga lint en cada PR).
+  tools:
+    eslint:
+      enabled: true
+
+chat:
+  auto_reply: true
+
+# Mensaje de bienvenida una sola vez por repo
+early_access: false
